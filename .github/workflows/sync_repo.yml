@@ -1,4 +1,8 @@
 name: Sync Repo
+# 上游原本是「推到 Gitee 镜像」。本 fork 没设 GITEE_REPO_URL／GITEE_SSH_PRIVATE_KEY，
+# 以前会跑 `git remote add gitee `（空网址）→ exit 129 失败。
+# hxh 修正：没设 Gitee 就跳过推送；另加一步只读检查跟上游 OpenListTeam/OpenList-Worker 差几个提交。
+# 不部署、不改 main、不碰 Worker 与 D1。
 
 on:
   push:
@@ -6,17 +10,37 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-repo
+  cancel-in-progress: true
+
 jobs:
   sync:
     runs-on: ubuntu-latest
     name: Sync Repository
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
+      - name: 检查上游差距（只读）
+        run: |
+          git remote add upstream https://github.com/OpenListTeam/OpenList-Worker.git
+          git fetch -q upstream main
+          echo "落后上游：$(git rev-list --count HEAD..upstream/main) 个提交"
+          echo "领先上游：$(git rev-list --count upstream/main..HEAD) 个提交（hxh 自己的）"
+          git log --oneline HEAD..upstream/main | head -20
+
+      - name: 跳过 Gitee（未设定）
+        if: ${{ vars.GITEE_REPO_URL == '' }}
+        run: echo "没设 GITEE_REPO_URL，不推 Gitee 镜像。"
+
       - name: Setup SSH
+        if: ${{ vars.GITEE_REPO_URL != '' }}
         run: |
           mkdir -p ~/.ssh
           echo "${{ secrets.GITEE_SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
@@ -24,15 +48,12 @@ jobs:
           ssh-keyscan gitee.com >> ~/.ssh/known_hosts
 
       - name: Create single commit and push
+        if: ${{ vars.GITEE_REPO_URL != '' }}
         run: |
           git config user.name "GitHub Actions"
           git config user.email "actions@github.com"
-
-          # Create a new branch
           git checkout --orphan new-main
           git add .
           git commit -m "Sync from GitHub: $(date)"
-
-          # Add Gitee remote and force push
           git remote add gitee ${{ vars.GITEE_REPO_URL }}
           git push --force gitee new-main:main

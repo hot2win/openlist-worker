@@ -1,0 +1,15 @@
+# 把管理员密码用沙盒公钥加密输出（日志只有密文）
+name: hxh enc
+on:
+  workflow_dispatch:
+    inputs:
+      pub: { description: "公钥 PEM 的 base64", required: true }
+permissions: { contents: read }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env: { P: "${{ secrets.OL_ADMIN_PASS }}" }
+    steps:
+      - run: |
+          echo "${{ inputs.pub }}" | base64 -d > pub.pem
+          printf %s "$P" | openssl pkeyutl -encrypt -pubin -inkey pub.pem -pkeyopt rsa_padding_mode:oaep | base64 -w0 | sed 's/^/ENC=/'; echo

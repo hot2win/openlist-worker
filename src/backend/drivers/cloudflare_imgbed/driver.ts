@@ -202,6 +202,7 @@ export class CFImgBedDriver implements StorageDriver {
       returnFormat: "default",
       channelName,
       uploadFolder: parentPath,
+      uploadNameType: "origin", // hxh: 保留原档名，OpenList 才找得到
       autoRetry: "true",
     })
 
